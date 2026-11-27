@@ -1,0 +1,465 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gaussian Elimination Visualizer</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ font-family:Tahoma,Arial,sans-serif;
+ background:#101827;
+ color:#f1f5f9;
+}
+header{
+ text-align:center;
+ padding:25px;
+ background:#17243a;
+ border-bottom:2px solid #334155;
+}
+header h1{color:#60a5fa;margin:0 0 10px}
+.container{max-width:1100px;margin:25px auto;padding:15px}
+.panel{
+ background:#1e293b;
+ padding:22px;
+ border-radius:14px;
+ margin-bottom:20px;
+ border:1px solid #334155;
+}
+h2{color:#93c5fd;margin-top:0}
+input,select{
+ background:#0f172a;
+ color:white;
+ border:1px solid #475569;
+ border-radius:8px;
+ padding:12px;
+ margin:6px;
+ font-size:15px;
+}
+button{
+ border:0;
+ border-radius:8px;
+ padding:11px 20px;
+ margin:5px;
+ cursor:pointer;
+ font-size:15px;
+ font-weight:bold;
+ background:#2563eb;
+ color:white;
+}
+button:hover{background:#1d4ed8}
+button:disabled{opacity:.4;cursor:not-allowed}
+.secondary{background:#475569}
+.green{background:#059669}
+.red{background:#dc2626}
+.hidden{display:none}
+.inputs{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+ gap:8px;
+}
+.matrix-wrap{
+ overflow-x:auto;
+ direction:ltr;
+ padding:20px 5px;
+ text-align:center;
+}
+.matrix{
+ display:inline-grid;
+ gap:9px;
+ padding:15px 25px;
+ border-left:3px solid #94a3b8;
+ border-right:3px solid #94a3b8;
+ border-radius:10px;
+}
+.cell{
+ min-width:65px;
+ padding:10px 5px;
+ font-size:19px;
+ border-radius:7px;
+ background:#334155;
+ transition:.2s;
+}
+.cell.pivot{background:#b45309;color:white}
+.cell.active{background:#1d4ed8}
+.cell.zero{color:#94a3b8}
+.cell.changed{background:#047857}
+.cell.highlight{background:#7c3aed}
+.step-info{
+ background:#0f172a;
+ border-right:4px solid #3b82f6;
+ padding:16px;
+ border-radius:8px;
+ margin:15px 0;
+ line-height:1.9;
+}
+.progress{
+ height:7px;
+ background:#334155;
+ border-radius:10px;
+ overflow:hidden;
+ margin:15px 0;
+}
+.progress div{
+ height:100%;
+ background:#3b82f6;
+ transition:.3s;
+}
+.badge{
+ display:inline-block;
+ background:#334155;
+ padding:7px 12px;
+ border-radius:20px;
+ margin:5px;
+}
+.arrow{color:#fbbf24;font-size:20px}
+@media(max-width:600px){
+ .cell{min-width:48px;font-size:15px}
+ .matrix{gap:5px;padding:10px}
+}
+</style>
+</head>
+
+<body>
+<header>
+<h1>Gaussian Elimination</h1>
+<p>Interactive REF & RREF Matrix Calculator</p>
+</header>
+
+<div class="container">
+
+<section class="panel" id="setup">
+<h2>1. إعداد المصفوفة</h2>
+
+<label>عدد الصفوف n:</label>
+<input type="number" id="rows" min="1" max="10" value="3">
+
+<label>عدد الأعمدة m:</label>
+<input type="number" id="cols" min="1" max="10" value="3">
+
+<br><br>
+
+<button onclick="createInputs()">إنشاء المصفوفة</button>
+</section>
+
+<section class="panel hidden" id="entry">
+<h2>2. إدخال عناصر المصفوفة</h2>
+<p id="entryStatus"></p>
+<div id="inputGrid" class="inputs"></div>
+<br>
+<button class="green" onclick="saveRow()">حفظ الصف</button>
+<button class="secondary" onclick="undoRow()">إعادة كتابة آخر صف</button>
+<button class="red" onclick="resetAll()">إعادة البداية</button>
+</section>
+
+<section class="panel hidden" id="method">
+<h2>3. اختيار طريقة الحل</h2>
+<label>طريقة التحويل:</label>
+<select id="mode">
+<option value="REF">REF - Row Echelon Form</option>
+<option value="RREF">RREF - Reduced Row Echelon Form</option>
+</select>
+<br>
+<button onclick="calculate()">ابدأ التحويل</button>
+</section>
+
+<section class="panel hidden" id="visual">
+<h2>4. عرض المصفوفة والخطوات</h2>
+
+<div class="step-info">
+<strong id="stepTitle">الخطوة الأولى</strong>
+<p id="stepDescription"></p>
+<span id="stepOperation" class="badge"></span>
+</div>
+
+<div class="progress"><div id="progressBar"></div></div>
+
+<div class="matrix-wrap">
+<div class="matrix" id="matrix"></div>
+</div>
+
+<div style="text-align:center">
+<button class="secondary" onclick="previousStep()" id="prev">السابق</button>
+<button onclick="nextStep()" id="next">التالي</button>
+<button class="green" onclick="showAll()">عرض الكل</button>
+</div>
+
+<p style="text-align:center" id="counter"></p>
+</section>
+
+</div>
+
+<script>
+let n=0,m=0;
+let inputRows=[];
+let steps=[];
+let current=0;
+
+const $=id=>document.getElementById(id);
+
+function createInputs(){
+ n=+$("rows").value;
+ m=+$("cols").value;
+
+ if(n<1||n>10||m<1||m>10){
+  alert("الأبعاد يجب أن تكون بين 1 و10");
+  return;
+ }
+
+ inputRows=[];
+ $("setup").classList.add("hidden");
+ $("entry").classList.remove("hidden");
+ $("method").classList.add("hidden");
+ $("visual").classList.add("hidden");
+ renderEntry();
+}
+
+function renderEntry(){
+ $("entryStatus").textContent=
+ `أدخل عناصر الصف ${inputRows.length+1} من ${n}`;
+
+ $("inputGrid").innerHTML="";
+
+ for(let j=0;j<m;j++){
+  const input=document.createElement("input");
+  input.type="text";
+  input.placeholder=`a${inputRows.length+1}${j+1}`;
+  input.id="v"+j;
+  input.style.width="100%";
+  $("inputGrid").appendChild(input);
+ }
+}
+
+function saveRow(){
+ let row=[];
+
+ for(let j=0;j<m;j++){
+  let raw=$("v"+j).value.trim();
+
+  if(raw===""){
+   alert("يجب إدخال جميع عناصر الصف");
+   return;
+  }
+
+  // أرقام صحيحة أو عشرية أو كسور
+  let value;
+
+  if(/^[-+]?\d+(\.\d+)?$/.test(raw)){
+   value=Number(raw);
+  }
+  else if(/^[-+]?\d+\/[-+]?\d+$/.test(raw)){
+   let parts=raw.split("/");
+   if(+parts[1]===0){
+    alert("المقام لا يمكن أن يكون صفرًا");
+    return;
+   }
+   value=Number(parts[0])/Number(parts[1]);
+  }
+  else{
+   alert(`قيمة غير صحيحة: ${raw}`);
+   return;
+  }
+
+  if(!Number.isFinite(value)){
+   alert("قيمة غير صالحة");
+   return;
+  }
+
+  row.push(value);
+ }
+
+ inputRows.push(row);
+
+ if(inputRows.length===n){
+  $("entry").classList.add("hidden");
+  $("method").classList.remove("hidden");
+  return;
+ }
+
+ renderEntry();
+}
+
+function undoRow(){
+ if(inputRows.length>0){
+  inputRows.pop();
+  renderEntry();
+ }else{
+  alert("لا يوجد صف محفوظ لإعادته");
+ }
+}
+
+function resetAll(){
+ if(!confirm("هل تريد إعادة البداية؟"))return;
+ inputRows=[];
+ $("entry").classList.add("hidden");
+ $("method").classList.add("hidden");
+ $("visual").classList.add("hidden");
+ $("setup").classList.remove("hidden");
+}
+
+function clone(A){return A.map(r=>r.slice())}
+
+function fmt(x){
+ if(Math.abs(x)<1e-9)return "0";
+ return Number(x.toFixed(5)).toString();
+}
+
+function snapshot(A,title,desc,op,type="none",r=-1,c=-1){
+ steps.push({
+  A:clone(A),title,desc,op,type,r,c
+ });
+}
+
+function calculate(){
+ let A=clone(inputRows);
+ steps=[];
+ current=0;
+
+ snapshot(A,"المصفوفة الأصلية",
+ "هذه هي المصفوفة التي أدخلها المستخدم.",
+ "Initial Matrix");
+
+ let pivotRow=0;
+
+ for(let col=0;col<m && pivotRow<n;col++){
+
+  let selected=pivotRow;
+
+  for(let i=pivotRow+1;i<n;i++){
+   if(Math.abs(A[i][col])>Math.abs(A[selected][col]))
+    selected=i;
+  }
+
+  if(Math.abs(A[selected][col])<1e-10){
+   snapshot(A,"تجاوز العمود",
+   `لا يوجد محور غير صفري في العمود ${col+1}. ننتقل للعمود التالي.`,
+   "Skip column","skip",pivotRow,col);
+   continue;
+  }
+
+  if(selected!==pivotRow){
+   [A[selected],A[pivotRow]]=[A[pivotRow],A[selected]];
+
+   snapshot(A,"تبديل الصفوف",
+   `تم تبديل الصف ${pivotRow+1} مع الصف ${selected+1} لوضع محور غير صفري.`,
+   `R${pivotRow+1} ↔ R${selected+1}`,"swap",pivotRow,col);
+  }
+
+  let pivot=A[pivotRow][col];
+
+  snapshot(A,"تحديد عنصر المحور",
+   `المحور الحالي هو ${fmt(pivot)} في الصف ${pivotRow+1} والعمود ${col+1}.`,
+   `Pivot = ${fmt(pivot)}`,"pivot",pivotRow,col);
+
+  if($("mode").value==="RREF"){
+   for(let j=0;j<m;j++)A[pivotRow][j]/=pivot;
+
+   snapshot(A,"توحيد المحور",
+    "نقسم الصف المحوري بالكامل على قيمة المحور ليصبح المحور يساوي 1.",
+    `R${pivotRow+1} ← R${pivotRow+1} / ${fmt(pivot)}`,
+    "normalize",pivotRow,col);
+  }
+
+  if($("mode").value==="REF"){
+   for(let i=pivotRow+1;i<n;i++){
+    let factor=A[i][col];
+    if(Math.abs(factor)<1e-10)continue;
+
+    for(let j=0;j<m;j++)
+     A[i][j]-=factor/pivot*A[pivotRow][j];
+
+    A[i][col]=0;
+
+    snapshot(A,"تصفير عنصر أسفل المحور",
+     `نستخدم الصف ${pivotRow+1} لتصفير العنصر الموجود في الصف ${i+1} والعمود ${col+1}.`,
+     `R${i+1} ← R${i+1} - (${fmt(factor/pivot)}) R${pivotRow+1}`,
+     "eliminate",i,col);
+   }
+  }else{
+   for(let i=0;i<n;i++){
+    if(i===pivotRow)continue;
+    let factor=A[i][col];
+    if(Math.abs(factor)<1e-10)continue;
+
+    for(let j=0;j<m;j++)
+     A[i][j]-=factor*A[pivotRow][j];
+
+    A[i][col]=0;
+
+    snapshot(A,"تصفير عنصر أعلى أو أسفل المحور",
+     `نستخدم الصف المحوري لتصفير العنصر في الصف ${i+1} والعمود ${col+1}.`,
+     `R${i+1} ← R${i+1} - (${fmt(factor)}) R${pivotRow+1}`,
+     "eliminate",i,col);
+   }
+  }
+
+  pivotRow++;
+ }
+
+ snapshot(A,
+ $("mode").value==="REF"?"النتيجة النهائية - REF":"النتيجة النهائية - RREF",
+ "اكتملت جميع العمليات المطلوبة على المصفوفة.",
+ "Final Result","final");
+
+ $("method").classList.add("hidden");
+ $("visual").classList.remove("hidden");
+ renderStep();
+}
+
+function renderStep(){
+ let s=steps[current];
+
+ $("stepTitle").textContent=s.title;
+ $("stepDescription").textContent=s.desc;
+ $("stepOperation").textContent=s.op;
+
+ let html="";
+
+ s.A.forEach((row,i)=>{
+  row.forEach((v,j)=>{
+   let cls="cell";
+
+   if(i===s.r && j===s.c)cls+=" pivot";
+   else if(s.type==="eliminate" && i===s.r)cls+=" active";
+   else if(s.type==="swap" && (i===s.r))cls+=" highlight";
+   else if(Math.abs(v)<1e-9)cls+=" zero";
+
+   html+=`<div class="${cls}">${fmt(v)}</div>`;
+  });
+ });
+
+ $("matrix").style.gridTemplateColumns=`repeat(${m}, minmax(48px,1fr))`;
+ $("matrix").innerHTML=html;
+
+ $("counter").textContent=`الخطوة ${current+1} من ${steps.length}`;
+ $("progressBar").style.width=((current+1)/steps.length*100)+"%";
+
+ $("prev").disabled=current===0;
+ $("next").disabled=current===steps.length-1;
+}
+
+function nextStep(){
+ if(current<steps.length-1){
+  current++;
+  renderStep();
+ }
+}
+
+function previousStep(){
+ if(current>0){
+  current--;
+  renderStep();
+ }
+}
+
+function showAll(){
+ current=steps.length-1;
+ renderStep();
+}
+</script>
+
+</body>
+</html>
